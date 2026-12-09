@@ -1,0 +1,56 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: app-bluegreen
+  namespace: rollouts-demo
+spec:
+  replicas: 3
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: app-bluegreen
+  template:
+    metadata:
+      labels:
+        app: app-bluegreen
+    spec:
+      containers:
+      - name: app
+        image: argoproj/rollouts-demo:blue
+        ports:
+        - name: http
+          containerPort: 8080
+        resources:
+          requests:
+            cpu: 5m
+            memory: 32Mi
+  strategy:
+    blueGreen:
+      activeService: app-bluegreen-active
+      previewService: app-bluegreen-preview
+      autoPromotionEnabled: false
+      scaleDownDelaySeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app-bluegreen-active
+  namespace: rollouts-demo
+spec:
+  selector:
+    app: app-bluegreen
+  ports:
+  - port: 80
+    targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: app-bluegreen-preview
+  namespace: rollouts-demo
+spec:
+  selector:
+    app: app-bluegreen
+  ports:
+  - port: 80
+    targetPort: http
