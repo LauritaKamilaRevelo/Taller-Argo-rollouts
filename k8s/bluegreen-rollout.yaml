@@ -16,7 +16,8 @@ spec:
     spec:
       containers:
       - name: app
-        image: argoproj/rollouts-demo:blue
+        image: tienda:v1
+        imagePullPolicy: Never
         ports:
         - name: http
           containerPort: 8080

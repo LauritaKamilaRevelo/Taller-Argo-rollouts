@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Tienda UDLA</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: #ddd; font-family: Georgia, 'Times New Roman', serif; }
+  .titulo { display: flex; justify-content: center; align-items: center; gap: 18px; padding: 22px 0 10px; font-size: 26px; letter-spacing: 1px; }
+  .titulo .logo { width: 46px; height: 46px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 26px; }
+  .titulo b { color: #ff8a3d; font-weight: normal; }
+  .panel { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 48px; max-width: 1280px; margin: 10px auto 30px; padding: 0 28px; }
+  .fila { display: flex; justify-content: space-between; align-items: center; font-size: 17px; }
+  .colores { display: flex; gap: 8px; }
+  .colores i { width: 30px; height: 30px; display: inline-block; border: 3px solid rgba(255,255,255,.25); }
+  .botones { display: flex; justify-content: space-between; }
+  button { font-family: inherit; font-size: 17px; padding: 10px 16px; border: 3px solid transparent; cursor: pointer; }
+  #start { background: #3ddc5c; border-color: #1f9e3a; }
+  #stop { background: #ff4040; color: #fff; }
+  .barra { height: 10px; background: #9e9e9e; position: relative; margin-top: 8px; }
+  .barra span { position: absolute; left: 0; top: 0; bottom: 0; background: #fff; }
+  .novedad { text-align: center; color: #aaa; font-size: 16px; margin-bottom: 18px; }
+  #grilla { display: grid; grid-template-columns: repeat(35, 1fr); gap: 6px; padding: 0 28px; }
+  #grilla div { aspect-ratio: 1; background: #272727; transition: background .25s; }
+  #grilla div.error { outline: 3px solid #b00000; outline-offset: -3px; }
+  #barras { display: grid; grid-template-columns: repeat(35, 1fr); gap: 6px; padding: 30px 28px 24px; height: 190px; }
+  #barras div { background: #272727; display: flex; flex-direction: column-reverse; }
+  #barras div span { display: block; }
+</style>
+</head>
+<body>
+<div class="titulo"><span class="logo">🛒</span>TIENDA UDLA <b>ROLLOUTS</b></div>
+<div class="panel">
+  <div class="fila"><span>COLOR</span><span class="colores" id="colores"></span></div>
+  <div class="botones"><button id="start">START</button><button id="stop">STOP</button></div>
+  <div>
+    <div class="fila"><span>LATENCIA</span><span id="latencia">0 ms</span></div>
+    <div class="barra"><span id="barraLatencia" style="width:0"></span></div>
+  </div>
+  <div>
+    <div class="fila"><span>ERROR</span><span id="error">0%</span></div>
+    <div class="barra"><span id="barraError" style="width:0"></span></div>
+  </div>
+</div>
+<div class="novedad" id="novedad">&nbsp;</div>
+<div id="grilla"></div>
+<div id="barras"></div>
+<script>
+  const COLUMNAS = 35, FILAS = 7, ROJO = '#e53935';
+  const grilla = document.getElementById('grilla');
+  const barras = document.getElementById('barras');
+  const celdas = [], columnas = [];
+  for (let i = 0; i < COLUMNAS * FILAS; i++) { const d = document.createElement('div'); grilla.appendChild(d); celdas.push(d); }
+  for (let i = 0; i < COLUMNAS; i++) { const d = document.createElement('div'); barras.appendChild(d); columnas.push(d); }
+
+  let activo = true;
+  let segundo = {};
+  const historial = [];
+  const vistos = {};
+  const ultimas = [];
+  const versiones = {};
+
+  document.getElementById('start').onclick = () => { if (!activo) { activo = true; consultar(); } };
+  document.getElementById('stop').onclick = () => { activo = false; };
+
+  function registrar(color, error, ms) {
+    const c = celdas[Math.floor(Math.random() * celdas.length)];
+    c.style.background = color;
+    c.className = error ? 'error' : '';
+    segundo[color] = (segundo[color] || 0) + 1;
+    ultimas.push({ error, ms });
+    if (ultimas.length > 50) ultimas.shift();
+    const errores = ultimas.filter(u => u.error).length;
+    const pctError = Math.round(errores * 100 / ultimas.length);
+    const prom = Math.round(ultimas.reduce((a, u) => a + u.ms, 0) / ultimas.length);
+    document.getElementById('error').textContent = pctError + '%';
+    document.getElementById('barraError').style.width = pctError + '%';
+    document.getElementById('latencia').textContent = prom + ' ms';
+    document.getElementById('barraLatencia').style.width = Math.min(100, prom / 10) + '%';
+    if (!vistos[color]) {
+      vistos[color] = true;
+      document.getElementById('colores').innerHTML = Object.keys(vistos).map(k => `<i style="background:${k}"></i>`).join('');
+    }
+  }
+
+  function dibujarBarras() {
+    historial.push(segundo);
+    segundo = {};
+    if (historial.length > COLUMNAS) historial.shift();
+    const max = Math.max(1, ...historial.map(h => Object.values(h).reduce((a, b) => a + b, 0)));
+    columnas.forEach((col, i) => {
+      const h = historial[i - (COLUMNAS - historial.length)];
+      col.innerHTML = h ? Object.entries(h).map(([color, n]) => `<span style="background:${color};height:${n * 100 / max}%"></span>`).join('') : '';
+    });
+  }
+  setInterval(dibujarBarras, 1000);
+
+  async function consultar() {
+    if (!activo) return;
+    const t = performance.now();
+    try {
+      const r = await fetch('api/version', { cache: 'no-store' });
+      const v = await r.json();
+      const ms = performance.now() - t;
+      if (r.ok) {
+        registrar(v.color, false, ms);
+        if (!versiones[v.version]) {
+          versiones[v.version] = v;
+          document.getElementById('novedad').innerHTML = Object.values(versiones).sort((a, b) => a.version.localeCompare(b.version))
+            .map(x => `<span style="color:${x.color}">■</span> ${x.version} ${x.nombre}: ${x.novedad}`).join(' &nbsp;&nbsp; ');
+        }
+      } else {
+        registrar(ROJO, true, ms);
+      }
+    } catch (e) {
+      registrar(ROJO, true, performance.now() - t);
+    }
+    setTimeout(consultar, 200);
+  }
+  consultar();
+</script>
+</body>
+</html>
